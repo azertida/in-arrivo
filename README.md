@@ -13,6 +13,7 @@ Une petite appli web (PWA) pour suivre ses commandes en ligne quand elles se mul
 - **Historique des dates promises** : « Annoncée : 5 nov. → 8 nov. → 11 nov. (repoussée 2 fois) ». Une commande dont la date est dépassée passe en *En retard*.
 - **Retrait en magasin** (Fnac, point relais) : lieu de retrait et date limite, avec une alerte quand elle approche.
 - **Bouton « Suivre »** : ouvre la page de suivi du transporteur (bpost, PostNL, DPD, DHL, UPS, GLS, Colissimo, Mondial Relay, Chronopost, FedEx, Amazon), ou 17track quand le transporteur n'est pas reconnu.
+- **« Comment ça marche ? »** : une explication repliable en bas de l'accueil.
 - **Sauvegarder / Restaurer** : export et import des commandes dans un fichier JSON.
 
 ## Principes
