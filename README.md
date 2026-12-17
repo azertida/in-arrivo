@@ -9,6 +9,7 @@ Une petite appli web (PWA) pour suivre ses commandes en ligne quand elles se mul
 - **Un écran qui trie tout seul** : *En retard*, *Aujourd'hui*, *À retirer*, *À venir*. Les colis reçus sont rangés en bas.
 - **Saisie par collage** : on colle un mail, un message WhatsApp ou une notification (Cartes, appli d'une boutique…). L'appli y cherche la boutique, le transporteur, le numéro de suivi, le lien de suivi, le n° de commande, l'étape et la date annoncée, puis propose une fiche à vérifier.
 - **Mise à jour d'une commande existante** : un nouveau message (« livraison reportée », « colis livré »…) est rattaché à la bonne commande grâce au numéro de suivi ou de commande.
+- **Ajouter un message dans la fiche** : dans une commande existante, le champ « Ajouter un message » accueille la confirmation d'expédition (ou un report, un « prête à retirer »…). Les infos manquantes sont complétées ; si le message contredit une info déjà présente, l'appli montre les deux valeurs et on choisit. Une commande en plusieurs colis se gère à la main, une fiche par colis.
 - **Historique des dates promises** : « Annoncée : 5 nov. → 8 nov. → 11 nov. (repoussée 2 fois) ». Une commande dont la date est dépassée passe en *En retard*.
 - **Retrait en magasin** (Fnac, point relais) : lieu de retrait et date limite, avec une alerte quand elle approche.
 - **Bouton « Suivre »** : ouvre la page de suivi du transporteur (bpost, PostNL, DPD, DHL, UPS, GLS, Colissimo, Mondial Relay, Chronopost, FedEx, Amazon), ou 17track quand le transporteur n'est pas reconnu.

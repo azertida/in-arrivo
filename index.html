@@ -94,7 +94,7 @@ label{display:block;margin:.9rem 0 .25rem;font-weight:600}
   <div id="liste"></div>
   <div class="pied">
     <div>Tes commandes restent sur ce téléphone. Pense à les sauvegarder de temps en temps.</div>
-    <div style="margin-top:.4rem">In arrivo · v8</div>
+    <div style="margin-top:.4rem">In arrivo · v9</div>
     <div class="actions">
       <button id="btnExport">Sauvegarder</button>
       <button id="btnImport">Restaurer</button>
@@ -461,12 +461,36 @@ const corps = document.getElementById('corpsFiche');
 document.getElementById('fermerFiche').onclick = () => { feuilleFiche.hidden = true; };
 let brouillon = null, contexte = null;
 
-function ouvrirFiche(c, ctx){
+// Champs qu'un message complémentaire peut remplir, avec le champ du formulaire correspondant
+const CHAMPS_AJOUT = [
+  ['boutique','fBoutique','Boutique'], ['numCommande','fCmd','N° de commande'], ['transporteur','fTransp','Transporteur'],
+  ['suivi','fSuivi','Numéro de suivi'], ['lien','fLien','Lien de suivi'], ['lieuRetrait','fLieu','Lieu de retrait'],
+  ['dateLimite','fLimite','À retirer avant le'],
+];
+function valeurLisible(champ, v){
+  if (champ === 'transporteur') return (TR(v) || {}).nom || v;
+  if (champ === 'dateLimite') return fmt(v);
+  return v;
+}
+
+function ouvrirFiche(c, ctx, ajout){
   brouillon = c; contexte = ctx || null;
   document.getElementById('titreFiche').textContent = c.nouvelle && !ctx ? 'Nouvelle commande' : (c.boutique || 'Commande');
   const opts = TRANSPORTEURS.map(t => `<option value="${t.id}" ${c.transporteur === t.id ? 'selected':''}>${t.nom}</option>`).join('');
   const boutiquesConnues = [...new Set([...BOUTIQUES.map(b=>b[0]), ...commandes.map(x=>x.boutique).filter(Boolean)])];
   let h = '';
+  if (ajout){
+    h += ajout.trouves.length
+      ? `<div class="trouve">Message ajouté. J’ai trouvé : ${ajout.trouves.join(', ')}. Vérifie puis enregistre.</div>`
+      : `<div class="trouve rien">Message ajouté, mais je n’y ai rien reconnu de nouveau. Complète la fiche à la main si besoin.</div>`;
+    ajout.conflits.forEach(([champ, ancien, nouveau], i) => {
+      const lib = CHAMPS_AJOUT.find(x => x[0] === champ)[2];
+      h += `<div class="choix"><strong>${esc(lib)} : le nouveau message dit autre chose.</strong>
+        <label><input type="radio" name="conflit${i}" data-champ="${champ}" value="${esc(ancien)}" checked> Garder ${esc(valeurLisible(champ, ancien))}</label>
+        <label><input type="radio" name="conflit${i}" data-champ="${champ}" value="${esc(nouveau)}"> Remplacer par ${esc(valeurLisible(champ, nouveau))}</label>
+      </div>`;
+    });
+  }
   if (ctx){
     h += ctx.p.trouves.length
       ? `<div class="trouve">J’ai trouvé : ${ctx.p.trouves.join(', ')}. Vérifie et complète si besoin.</div>`
@@ -507,6 +531,14 @@ function ouvrirFiche(c, ctx){
     <input id="fCmd" value="${esc(c.numCommande)}" autocomplete="off">
     <label for="fNote">Note</label>
     <textarea id="fNote" style="min-height:4.5rem">${esc(c.note)}</textarea>
+    ${!c.nouvelle && !ctx ? `
+    <label for="fAjout">Ajouter un message</label>
+    <p class="aide" style="margin:0 0 .4rem">Confirmation d’expédition, report, « prête à retirer »… colle-le ici pour compléter cette commande.</p>
+    <textarea id="fAjout" style="min-height:6rem" placeholder="Colle ici le nouveau message"></textarea>
+    <div class="rangee">
+      <button type="button" id="btnAjoutColler">Coller</button>
+      <button type="button" id="btnAjouter">Ajouter à la fiche</button>
+    </div>` : ''}
     <div class="rangee"><button class="principal" id="btnEnregistrer">Enregistrer</button></div>
     ${!c.nouvelle && !ctx ? `<div class="rangee">${lienSuivi(c) ? `<a class="btn" href="${esc(lienSuivi(c))}" target="_blank" rel="noopener">Suivre le colis</a>` : ''}<button class="danger" id="btnSupprimer">Supprimer</button></div>` : ''}
     ${(c.journal || []).length ? `<details style="margin-top:1.2rem"><summary>Messages collés (${c.journal.length})</summary>${c.journal.slice().reverse().map(j => `<div class="journal"><strong>${fmtCourt(j.quand)}</strong>\n${esc(j.texte)}</div>`).join('')}</details>` : ''}
@@ -524,6 +556,22 @@ function ouvrirFiche(c, ctx){
     const base = r.value ? structuredClone(commandes.find(x => x.id === r.value)) : structuredClone(contexte.vierge);
     ouvrirFiche(fusion(base, contexte.p, contexte.texte), contexte);
   });
+  corps.querySelectorAll('input[data-champ]').forEach(r => r.onchange = () => {
+    const champ = CHAMPS_AJOUT.find(x => x[0] === r.dataset.champ);
+    document.getElementById(champ[1]).value = r.value;
+  });
+  const zoneAjout = document.getElementById('fAjout');
+  if (zoneAjout){
+    document.getElementById('btnAjoutColler').onclick = async () => {
+      try { zoneAjout.value = await navigator.clipboard.readText(); }
+      catch(e){ zoneAjout.focus(); alert('Appuie longuement dans la zone de texte, puis choisis « Coller ».'); }
+    };
+    document.getElementById('btnAjouter').onclick = () => {
+      const texte = zoneAjout.value.trim();
+      if (!texte){ zoneAjout.focus(); return; }
+      ajouterMessage(texte);
+    };
+  }
   document.getElementById('btnEnregistrer').onclick = enregistrer;
   const sup = document.getElementById('btnSupprimer');
   if (sup) sup.onclick = () => {
@@ -532,7 +580,30 @@ function ouvrirFiche(c, ctx){
   };
 }
 
-function enregistrer(){
+// Complète la fiche ouverte avec un message de plus, sans rien rapprocher automatiquement
+function ajouterMessage(texte){
+  const c = lireFormulaire();
+  const p = analyser(texte);
+  const trouves = [], conflits = [];
+  for (const [champ, , lib] of CHAMPS_AJOUT){
+    if (!p[champ]) continue;
+    if (!c[champ]){ c[champ] = p[champ]; trouves.push(lib.toLowerCase()); }
+    else if (c[champ].toUpperCase() !== String(p[champ]).toUpperCase()) conflits.push([champ, c[champ], p[champ]]);
+  }
+  if (p.modeRetrait) c.modeRetrait = true;
+  if (p.etape && RANG[p.etape] > RANG[c.etape || 'commandee']){
+    c.etape = p.etape; trouves.push('étape : ' + nomEtape(p.etape).toLowerCase());
+    if (c.etape === 'livree' && !c.livreeLe) c.livreeLe = auj();
+  }
+  if (p.dateLivraison && p.dateLivraison !== derniereDate(c)){
+    c.dates.push({ date: p.dateLivraison, notee: auj() }); trouves.push('nouvelle date annoncée');
+  }
+  (c.journal ||= []).push({ quand: auj(), texte: texte.slice(0, 400) });
+  ouvrirFiche(c, null, { trouves, conflits });
+}
+
+// Reporte ce qui est dans le formulaire dans le brouillon (sans enregistrer)
+function lireFormulaire(){
   const c = brouillon, v = id => document.getElementById(id).value.trim();
   c.boutique = v('fBoutique'); c.article = v('fArticle'); c.transporteur = v('fTransp');
   c.suivi = v('fSuivi').replace(/\s+/g, '').toUpperCase(); c.lien = v('fLien'); c.numCommande = v('fCmd'); c.note = v('fNote');
@@ -546,6 +617,11 @@ function enregistrer(){
   let d = v('fDate');
   if (etape === 'aujourdhui') d = auj();
   if (d && d !== derniereDate(c)) c.dates.push({ date: d, notee: auj() });
+  return c;
+}
+
+function enregistrer(){
+  const c = lireFormulaire();
   delete c.nouvelle;
   const i = commandes.findIndex(x => x.id === c.id);
   if (i >= 0) commandes[i] = c; else commandes.push(c);
