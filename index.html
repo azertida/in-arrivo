@@ -268,7 +268,7 @@ function analyser(brut, ref){
   // Étape
   if (/(a ete livre|est livre|colis livre|commande livree|livre(?:e)? (?:le|a|ce|chez|dans)|delivered|bezorgd|a ete remis|depose dans (?:votre|ta) boite|a ete retire)/.test(s)) r.etape = 'livree';
   else if (/(pret(?:e)? (?:a etre retire|au retrait|pour le retrait|a retirer)|disponible (?:en magasin|au point|en point|dans (?:votre|ton|le) point|au retrait|pour le retrait|a retirer)|vous attend|t'attend|peut etre retire|a retirer (?:avant|jusqu)|est arrive(?:e)? (?:en magasin|au point|dans (?:votre|ton) point))/.test(s)) r.etape = 'aretirer';
-  else if (/(en cours de livraison|livr\w* aujourd|arrive aujourd|out for delivery|chez (?:vous|toi) aujourd|en tournee)/.test(s)) r.etape = 'aujourdhui';
+  else if (/(en cours de livraison|livr\w* aujourd|arrive aujourd|out for delivery|chez (?:vous|toi) aujourd|en tournee)/.test(s)){ r.etape = 'expediee'; r.enLivraison = true; }
   else if (/(expedi|arrive (?:demain|bientot|le|entre)|en route|pris en charge|en transit|a quitte|shipped|remis au transporteur|en chemin|est parti)/.test(s)) r.etape = 'expediee';
   else if (/(merci pour (?:votre|ta) commande|commande (?:confirmee|recue|enregistree|validee)|confirmation de (?:votre |ta )?commande)/.test(s)) r.etape = 'commandee';
 
@@ -292,7 +292,7 @@ function analyser(brut, ref){
   let choix = livr.length ? livr : dates.filter(d => !limites.includes(d) && d.iso >= aujourdhui);
   if (r.etape === 'livree' || r.etape === 'aretirer') choix = [];
   if (choix.length) r.dateLivraison = choix.map(d=>d.iso).sort().pop();
-  if (r.etape === 'aujourdhui') r.dateLivraison = aujourdhui;
+  if (r.enLivraison) r.dateLivraison = aujourdhui;
 
   // Résumé de ce qui a été reconnu
   if (r.boutique) r.trouves.push('boutique');
@@ -311,7 +311,11 @@ function analyser(brut, ref){
 // ---------- Données ----------
 const CLE = 'inarrivo_commandes';
 let commandes = charger();
-function charger(){ try { return JSON.parse(localStorage.getItem(CLE)) || []; } catch(e){ return []; } }
+function charger(){
+  let l; try { l = JSON.parse(localStorage.getItem(CLE)) || []; } catch(e){ l = []; }
+  for (const c of l) if (c.etape === 'aujourdhui') c.etape = 'expediee'; // ancienne étape retirée (v9)
+  return l;
+}
 function sauver(){ try { localStorage.setItem(CLE, JSON.stringify(commandes)); } catch(e){ alert('Impossible d’enregistrer sur ce téléphone' + N + '!'); } }
 const auj = () => iso(new Date());
 const nouvelId = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
@@ -321,12 +325,13 @@ function fmt(d){ return new Date(d+'T12:00').toLocaleDateString('fr-BE', {weekda
 function fmtCourt(d){ return new Date(d+'T12:00').toLocaleDateString('fr-BE', {day:'numeric', month:'short'}); }
 const derniereDate = c => (c.dates && c.dates.length) ? c.dates[c.dates.length-1].date : null;
 
+// Étapes proposées dans la fiche. « Reçue » passe par le bouton de la carte ;
+// la livraison du jour se déduit de la date annoncée.
 const ETAPES = [
-  ['commandee','Commandée'], ['expediee','Expédiée'], ['aujourdhui','En livraison aujourd’hui'],
-  ['aretirer','Prête à retirer'], ['livree','Livrée / retirée'], ['annulee','Annulée'],
+  ['commandee','Commandée'], ['expediee','Expédiée'], ['aretirer','Prête à retirer'], ['annulee','Annulée'],
 ];
-const RANG = {commandee:0, expediee:1, aujourdhui:2, aretirer:3, livree:4, annulee:5};
-const nomEtape = id => (ETAPES.find(e => e[0]===id) || ['', 'Commandée'])[1];
+const RANG = {commandee:0, expediee:1, aretirer:3, livree:4, annulee:5};
+const nomEtape = id => id === 'livree' ? 'Reçue' : (ETAPES.find(e => e[0]===id) || ['', 'Commandée'])[1];
 
 function lienSuivi(c){
   if (c.lien) return c.lien;
@@ -353,7 +358,7 @@ function statut(c){
   if (d){
     const j = ecart(a, d);
     if (j < 0) return { groupe:'retard', lib:`En retard de ${-j} jour${-j>1?'s':''}`, cls:'alerte', tri:d };
-    if (j === 0) return { groupe:'auj', lib: c.etape === 'aujourdhui' ? 'En cours de livraison' : 'Prévue aujourd’hui', cls:'auj', tri:d };
+    if (j === 0) return { groupe:'auj', lib:'Prévue aujourd’hui', cls:'auj', tri:d };
     if (j === 1) return { groupe:'venir', lib:'Prévue demain', cls:'', tri:d };
     return { groupe:'venir', lib:'Prévue ' + fmt(d), cls:'', tri:d };
   }
@@ -435,12 +440,9 @@ document.getElementById('btnAnalyser').onclick = () => {
   if (!texte){ zone.focus(); return; }
   const p = analyser(texte);
   feuilleColler.hidden = true;
-  // Commandes existantes qui pourraient correspondre
-  const enCours = commandes.filter(c => c.etape !== 'livree' && c.etape !== 'annulee');
-  const exacte = commandes.find(c => (p.suivi && c.suivi === p.suivi) || (p.numCommande && c.numCommande === p.numCommande));
-  const proches = enCours.filter(c => c !== exacte && p.boutique && c.boutique === p.boutique);
+  // Toujours une nouvelle commande : les messages suivants s'ajoutent depuis la fiche
   const vierge = { id: nouvelId(), etape:'commandee', dates:[], journal:[], creee: auj(), nouvelle:true };
-  ouvrirFiche(fusion(structuredClone(exacte || vierge), p, texte), { p, texte, exacte, proches, vierge });
+  ouvrirFiche(fusion(vierge, p, texte), { p, texte });
 };
 
 function fusion(c, p, texte){
@@ -459,7 +461,7 @@ function fusion(c, p, texte){
 const feuilleFiche = document.getElementById('feuilleFiche');
 const corps = document.getElementById('corpsFiche');
 document.getElementById('fermerFiche').onclick = () => { feuilleFiche.hidden = true; };
-let brouillon = null, contexte = null;
+let brouillon = null;
 
 // Champs qu'un message complémentaire peut remplir, avec le champ du formulaire correspondant
 const CHAMPS_AJOUT = [
@@ -474,7 +476,7 @@ function valeurLisible(champ, v){
 }
 
 function ouvrirFiche(c, ctx, ajout){
-  brouillon = c; contexte = ctx || null;
+  brouillon = c;
   document.getElementById('titreFiche').textContent = c.nouvelle && !ctx ? 'Nouvelle commande' : (c.boutique || 'Commande');
   const opts = TRANSPORTEURS.map(t => `<option value="${t.id}" ${c.transporteur === t.id ? 'selected':''}>${t.nom}</option>`).join('');
   const boutiquesConnues = [...new Set([...BOUTIQUES.map(b=>b[0]), ...commandes.map(x=>x.boutique).filter(Boolean)])];
@@ -495,13 +497,6 @@ function ouvrirFiche(c, ctx, ajout){
     h += ctx.p.trouves.length
       ? `<div class="trouve">J’ai trouvé : ${ctx.p.trouves.join(', ')}. Vérifie et complète si besoin.</div>`
       : `<div class="trouve rien">Je n’ai rien reconnu dans ce message. Remplis la fiche à la main.</div>`;
-    if (ctx.exacte) h += `<div class="choix">C’est la mise à jour d’une commande existante (${esc(ctx.exacte.boutique || 'commande')}).</div>`;
-    else if (ctx.proches.length){
-      h += `<div class="choix"><strong>C’est pour…</strong>
-        <label><input type="radio" name="cible" value="" ${c.nouvelle ? 'checked':''}> une nouvelle commande</label>
-        ${ctx.proches.map(x => `<label><input type="radio" name="cible" value="${x.id}" ${c.id === x.id ? 'checked':''}> ${esc(x.boutique)}${x.article ? ' – '+esc(x.article) : ''} (${esc(nomEtape(x.etape).toLowerCase())})</label>`).join('')}
-      </div>`;
-    }
   }
   const der = derniereDate(c) || '';
   h += `
@@ -551,10 +546,6 @@ function ouvrirFiche(c, ctx, ajout){
     corps.querySelectorAll('[data-etape]').forEach(x => x.classList.remove('choisie'));
     b.classList.add('choisie');
     document.getElementById('blocRetrait').hidden = !(b.dataset.etape === 'aretirer' || brouillon.modeRetrait);
-  });
-  corps.querySelectorAll('input[name=cible]').forEach(r => r.onchange = () => {
-    const base = r.value ? structuredClone(commandes.find(x => x.id === r.value)) : structuredClone(contexte.vierge);
-    ouvrirFiche(fusion(base, contexte.p, contexte.texte), contexte);
   });
   corps.querySelectorAll('input[data-champ]').forEach(r => r.onchange = () => {
     const champ = CHAMPS_AJOUT.find(x => x[0] === r.dataset.champ);
@@ -609,13 +600,11 @@ function lireFormulaire(){
   c.suivi = v('fSuivi').replace(/\s+/g, '').toUpperCase(); c.lien = v('fLien'); c.numCommande = v('fCmd'); c.note = v('fNote');
   c.lieuRetrait = v('fLieu'); c.dateLimite = v('fLimite');
   const choisie = corps.querySelector('[data-etape].choisie');
-  const etape = choisie ? choisie.dataset.etape : 'commandee';
-  if (etape === 'livree' && c.etape !== 'livree') c.livreeLe = auj();
+  const etape = choisie ? choisie.dataset.etape : (c.etape || 'commandee');
   if (etape !== 'livree') delete c.livreeLe;
   c.etape = etape;
   c.dates ||= [];
   let d = v('fDate');
-  if (etape === 'aujourdhui') d = auj();
   if (d && d !== derniereDate(c)) c.dates.push({ date: d, notee: auj() });
   return c;
 }
@@ -643,6 +632,7 @@ fichier.onchange = async () => {
     const liste = Array.isArray(data) ? data : data.commandes;
     if (!Array.isArray(liste)) throw 0;
     if (!confirm(`Remplacer tes commandes actuelles par les ${liste.length} de la sauvegarde${N}?`)) return;
+    for (const c of liste) if (c.etape === 'aujourdhui') c.etape = 'expediee';
     commandes = liste; sauver(); afficher();
   } catch(e){ alert('Ce fichier n’est pas une sauvegarde d’In arrivo.'); }
   fichier.value = '';
