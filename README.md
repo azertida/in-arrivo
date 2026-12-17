@@ -1,6 +1,6 @@
 # In arrivo
 
-*Où en sont mes colis ?*
+*Ma dove diavolo è il mio pacco?*
 
 Une petite appli web (PWA) pour suivre ses commandes en ligne quand elles se multiplient : boutiques différentes, transporteurs différents, dates qui glissent.
 

@@ -88,13 +88,13 @@ label{display:block;margin:.9rem 0 .25rem;font-weight:600}
 <main id="accueil">
   <header>
     <h1>In <span>arrivo</span></h1>
-    <p class="sous">Où en sont mes colis&#8239;?</p>
+    <p class="sous"><em>Ma dove diavolo è il mio pacco?</em></p>
   </header>
   <button class="principal grand" id="btnColler">Coller un message</button>
   <div id="liste"></div>
   <div class="pied">
     <div>Tes commandes restent sur ce téléphone. Pense à les sauvegarder de temps en temps.</div>
-    <div style="margin-top:.4rem">In arrivo · v10</div>
+    <div style="margin-top:.4rem">In arrivo · v11</div>
     <div class="actions">
       <button id="btnExport">Sauvegarder</button>
       <button id="btnImport">Restaurer</button>
@@ -357,7 +357,7 @@ function statut(c){
   const d = derniereDate(c);
   if (d){
     const j = ecart(a, d);
-    if (j < 0) return { groupe:'retard', lib:`En retard de ${-j} jour${-j>1?'s':''}`, cls:'alerte', tri:d };
+    if (j < 0) return { groupe:'retard', lib:`En retard de ${-j} jour${-j>1?'s':''}` + (j <= -5 ? ' — ma dove cazzo è finito?' : ''), cls:'alerte', tri:d };
     if (j === 0) return { groupe:'auj', lib:'Prévue aujourd’hui', cls:'auj', tri:d };
     if (j === 1) return { groupe:'venir', lib:'Prévue demain', cls:'', tri:d };
     return { groupe:'venir', lib:'Prévue ' + fmt(d), cls:'', tri:d };
